@@ -1,9 +1,9 @@
 import { DIRS, canMove } from './gameUtils.js';
 import { bfsField, cellIndex } from './mazeGraph.js';
-import { spawnEnemies } from '../enemies/enemyManager.js';
+import { createHalfwayChaser, spawnEnemies } from '../enemies/enemyManager.js';
 import { advanceEnemies } from '../enemies/enemyMovement.js';
 import { detectCollision } from '../enemies/collisionDetection.js';
-import { DIFFICULTIES } from '../enemies/difficulty.js';
+import { DIFFICULTIES, enemyCountFor } from '../enemies/difficulty.js';
 
 // Framework-agnostic game engine for one attempt. MazeGame owns one `run`
 // in a ref and drives it from a single requestAnimationFrame loop, so
@@ -17,13 +17,21 @@ export const TRANSIT_FRACTION = 0.95; // an enemy glides for almost the whole ti
 export function createRun({ maze, start, end, level, difficultyKey = 'medium', botsEnabled = true, seed }) {
   const difficulty = DIFFICULTIES[difficultyKey] ?? DIFFICULTIES.medium;
   const player = { ...start };
+  const distToGoal = bfsField(maze, cellIndex(maze, end.x, end.y));
+  const totalGoalDist = distToGoal[cellIndex(maze, start.x, start.y)];
+  const totalEnemies = botsEnabled ? enemyCountFor(difficulty, maze.width, level) : 0;
+  const initialCount = botsEnabled ? Math.max(1, totalEnemies - 1) : 0;
   const run = {
     maze, start: { ...start }, end: { ...end }, level, difficulty,
-    ctx: { distToGoal: bfsField(maze, cellIndex(maze, end.x, end.y)) },
+    ctx: { distToGoal },
+    totalGoalDist,
+    totalEnemyTarget: totalEnemies,
+    pendingHalfwayChaser: botsEnabled && totalEnemies >= 2,
+    halfwayChaserSpawned: false,
     player, path: [{ ...player }],
     moves: 0, dirChanges: 0, lastDir: null,
     initialEnemies: null,
-    enemies: botsEnabled ? spawnEnemies({ maze, player, end, difficulty, level, seed }) : [],
+    enemies: botsEnabled ? spawnEnemies({ maze, player, end, difficulty, level, seed, count: initialCount }) : [],
     tick: 0, enemyAccum: -difficulty.graceMs, survivalMs: 0,
     status: 'playing',        // playing | paused | captured | completed | quit
     capture: null,
@@ -70,6 +78,26 @@ export function movePlayer(run, dirName) {
   if (to.x === run.end.x && to.y === run.end.y) {
     run.status = 'completed';
     return { moved: true, event: 'completed' };
+  }
+
+  if (
+    run.pendingHalfwayChaser
+    && !run.halfwayChaserSpawned
+    && !(to.x === run.start.x && to.y === run.start.y)
+  ) {
+    const remaining = run.ctx.distToGoal[cellIndex(run.maze, to.x, to.y)];
+    if (remaining >= 0 && remaining <= Math.floor(run.totalGoalDist / 2)) {
+      run.halfwayChaserSpawned = true;
+      run.pendingHalfwayChaser = false;
+      const idx = run.enemies.length;
+      run.enemies.push(createHalfwayChaser({
+        maze: run.maze,
+        start: run.start,
+        difficulty: run.difficulty,
+        id: `E${idx + 1}`,
+        colorIndex: idx
+      }));
+    }
   }
   return { moved: true, event: null };
 }
