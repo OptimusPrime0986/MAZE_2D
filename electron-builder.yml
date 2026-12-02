@@ -1,0 +1,40 @@
+appId: com.mazerun.desktop
+productName: Maze Run
+copyright: Copyright © 2026 Maze Run
+asar: true
+electronLanguages:
+  - en-US
+directories:
+  output: release
+  buildResources: desktop/assets
+files:
+  - dist/**/*
+  - desktop/main.cjs
+  - desktop/preload.cjs
+  - package.json
+  - "!**/*.map"
+  - "!src/**"
+  - "!tests/**"
+  - "!docs/**"
+  - "!desktop/dev.mjs"
+  - "!desktop/generate-icon.mjs"
+  - "!desktop/assets/**"
+win:
+  icon: desktop/assets/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Maze Run
+  deleteAppDataOnUninstall: false
+  artifactName: Maze-Run-Setup-${version}-${arch}.${ext}
+portable:
+  artifactName: Maze-Run-Portable-${version}-${arch}.${ext}

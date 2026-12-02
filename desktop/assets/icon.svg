@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="playerGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5aa9ff" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#5aa9ff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Dark rounded square base -->
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="#101317" stroke="#2a313a" stroke-width="6" />
+
+  <!-- Subtle inner maze wall accents -->
+  <path d="M52 56 H112 M52 56 V116 M140 200 H204 M204 148 V200" stroke="#2a313a" stroke-width="10" stroke-linecap="round" fill="none" />
+
+  <!-- Blue player dot (bottom-left) -->
+  <circle cx="76" cy="176" r="46" fill="url(#playerGlow)" />
+  <circle cx="76" cy="176" r="26" fill="#5aa9ff" />
+  <circle cx="76" cy="176" r="10" fill="#eafcff" />
+
+  <!-- Red one-eyed bot (top-right) -->
+  <line x1="162" y1="74" x2="174" y2="46" stroke="#98a2ad" stroke-width="7" stroke-linecap="round" />
+  <circle cx="176" cy="42" r="8" fill="#98a2ad" />
+  <rect x="116" y="74" width="92" height="84" rx="26" fill="#ef5b6b" />
+  <circle cx="162" cy="112" r="23" fill="#f6f7f9" />
+  <circle cx="155" cy="116" r="11" fill="#14181d" />
+  <rect x="128" y="158" width="26" height="12" rx="4" fill="#2a313a" />
+  <rect x="170" y="158" width="26" height="12" rx="4" fill="#2a313a" />
+</svg>

@@ -1,0 +1,319 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LEVELS, getMazeForLevel } from '../src/levels/levels.js';
+import { DIFFICULTIES } from '../src/enemies/difficulty.js';
+import { spawnEnemies } from '../src/enemies/enemyManager.js';
+import { advanceEnemies } from '../src/enemies/enemyMovement.js';
+import { detectCollision } from '../src/enemies/collisionDetection.js';
+import { bfsField, cellIndex, getAdjacency, pathFromField } from '../src/game/mazeGraph.js';
+import { createRun, movePlayer, enemyTick, advanceTime, applyAnalysis, pauseRun } from '../src/game/gameState.js';
+import { corridorMaze } from './helpers.js';
+
+function canReachWithout(maze, startIdx, endIdx, blocked) {
+  const adjacency = getAdjacency(maze);
+  const seen = new Set([startIdx]);
+  const stack = [startIdx];
+  while (stack.length) {
+    const cell = stack.pop();
+    if (cell === endIdx) return true;
+    for (const next of adjacency[cell]) {
+      if (blocked.has(next) || seen.has(next)) continue;
+      seen.add(next);
+      stack.push(next);
+    }
+  }
+  return false;
+}
+
+test('every level and difficulty spawns at least one bot with a valid patrol path', () => {
+  for (const lv of LEVELS) {
+    const d = getMazeForLevel(lv.level, { forceNewSeed: true });
+    for (const diff of Object.values(DIFFICULTIES)) {
+      const es = spawnEnemies({ maze: d.maze, player: d.start, end: d.end, difficulty: diff, level: lv.level, seed: lv.level * 7 });
+      assert.ok(es.length >= 1 && es.length <= 5);
+      const startIdx = cellIndex(d.maze, d.start.x, d.start.y);
+      const field = bfsField(d.maze, startIdx);
+      const endIdx = cellIndex(d.maze, d.end.x, d.end.y);
+      const guards = es.filter((enemy) => enemy.coverageGuard);
+      const guardPatrolCells = new Set();
+      const ids = new Set();
+      assert.ok(guards.length > 0, 'every-route cut has at least one guard');
+      for (const e of es) {
+        assert.ok(e.x >= 0 && e.y >= 0 && e.x < d.maze.width && e.y < d.maze.height);
+        assert.ok(!(e.x === d.start.x && e.y === d.start.y), 'not on player');
+        assert.ok(!(e.x === d.end.x && e.y === d.end.y), 'not on destination');
+        const home = cellIndex(d.maze, e.x, e.y);
+        assert.ok(field[home] >= 3, 'bots are not next to the player at the start');
+        assert.ok(e.patrol.length > 0, 'has a patrol path');
+        assert.equal(e.patrol[0], home);
+        if (e.coverageGuard) {
+          assert.equal(e.hearing, 0, 'guard does not hear the player before they move');
+          e.patrol.forEach((cell) => guardPatrolCells.add(cell));
+        }
+        ids.add(e.id);
+      }
+      assert.equal(ids.size, es.length, 'unique ids');
+      assert.equal(canReachWithout(d.maze, startIdx, endIdx, guardPatrolCells), false,
+        'every solution path crosses a guard patrol');
+    }
+  }
+});
+
+test('the first-level guard patrol leaves the shortest solution corridor', () => {
+  const d = getMazeForLevel(1);
+  const startIdx = cellIndex(d.maze, d.start.x, d.start.y);
+  const endIdx = cellIndex(d.maze, d.end.x, d.end.y);
+  const solutionPath = new Set(pathFromField(d.maze, bfsField(d.maze, endIdx), startIdx));
+  const enemies = spawnEnemies({
+    maze: d.maze,
+    player: d.start,
+    end: d.end,
+    difficulty: DIFFICULTIES.medium,
+    level: 1,
+    seed: 1
+  });
+  const guard = enemies.find((enemy) => enemy.coverageGuard);
+  assert.ok(guard);
+  assert.ok(guard.patrol.length >= 3, 'patrol includes the crossing and a side detour');
+  assert.ok(guard.patrol.slice(1).some((cell) => !solutionPath.has(cell)),
+    'guard leaves the shortest route while patrolling');
+  assert.equal(canReachWithout(d.maze, startIdx, endIdx, new Set([guard.patrol[0]])), false,
+    'the crossing cell still covers every solution route');
+});
+
+test('enemy count grows with the level and never exceeds 5', async () => {
+  const { enemyCountFor } = await import('../src/enemies/difficulty.js');
+  for (const diff of Object.values(DIFFICULTIES)) {
+    let last = 0;
+    for (let level = 1; level <= 10; level++) {
+      const n = enemyCountFor(diff, level === 1 ? 11 : 11 + level * 2, level);
+      assert.ok(n >= last, 'non-decreasing');
+      assert.ok(n <= 5, 'at most 5');
+      last = n;
+    }
+    assert.equal(last, 5, diff.key + ' reaches 5 by level 10');
+    assert.ok(enemyCountFor(diff, 11, 1) <= 3, 'tiny first maze capped');
+  }
+});
+
+test('a run can start without bots', () => {
+  const data = getMazeForLevel(3, { forceNewSeed: true });
+  const run = createRun({
+    maze: data.maze,
+    start: data.start,
+    end: data.end,
+    level: 3,
+    difficultyKey: 'hard',
+    botsEnabled: false,
+    seed: 10
+  });
+  assert.deepEqual(run.enemies, []);
+  assert.deepEqual(run.initialEnemies, []);
+});
+
+test('enemies only ever move through open passages, over long chases (largest level)', () => {
+  const d = getMazeForLevel(10, { forceNewSeed: true });
+  const run = createRun({ maze: d.maze, start: d.start, end: d.end, level: 10, difficultyKey: 'hard', seed: 3 });
+  const adj = getAdjacency(d.maze);
+  let enemies = run.enemies;
+  let p = cellIndex(d.maze, 15, 15);
+  for (let i = 0; i < 400; i++) {
+    const next = advanceEnemies(d.maze, enemies, p, run.ctx);
+    next.forEach((e, k) => {
+      const a = cellIndex(d.maze, enemies[k].x, enemies[k].y);
+      const b = cellIndex(d.maze, e.x, e.y);
+      assert.ok(a === b || adj[a].includes(b), 'step must follow a passage (no walls, no diagonals)');
+    });
+    enemies = next;
+    p = adj[p][i % adj[p].length]; // wandering player
+  }
+});
+
+test('chaser closes in on a stationary player by exactly one cell per move', () => {
+  const maze = corridorMaze(10);
+  const run = createRun({ maze, start: { x: 0, y: 0 }, end: { x: 9, y: 0 }, level: 1, difficultyKey: 'easy', seed: 1 });
+  let e = [createEnemy('E1', 8, 0, { strategy: 'chaser', speed: 1, omniscient: true }, '#f00', maze)];
+  for (let k = 7; k >= 1; k--) {
+    e = advanceEnemies(maze, e, 0, run.ctx);
+    assert.equal(e[0].x, k);
+  }
+});
+
+test('collision detection: enemy-into-player, player-into-enemy, swap, none', () => {
+  const E = (x, y) => ({ id: 'E1', x, y });
+  assert.equal(detectCollision({ playerFrom: { x: 1, y: 0 }, playerTo: { x: 1, y: 0 }, enemiesFrom: [E(2, 0)], enemiesTo: [E(1, 0)] }).kind, 'enemy-into-player');
+  assert.equal(detectCollision({ playerFrom: { x: 0, y: 0 }, playerTo: { x: 1, y: 0 }, enemiesFrom: [E(1, 0)], enemiesTo: [E(1, 0)] }).kind, 'player-into-enemy');
+  assert.equal(detectCollision({ playerFrom: { x: 1, y: 0 }, playerTo: { x: 2, y: 0 }, enemiesFrom: [E(2, 0)], enemiesTo: [E(1, 0)] }).kind, 'swap');
+  assert.equal(detectCollision({ playerFrom: { x: 0, y: 0 }, playerTo: { x: 1, y: 0 }, enemiesFrom: [E(5, 0)], enemiesTo: [E(4, 0)] }), null);
+});
+
+test('game over: capture stops everything and late results cannot overwrite it', () => {
+  const maze = corridorMaze(6);
+  const run = createRun({ maze, start: { x: 0, y: 0 }, end: { x: 5, y: 0 }, level: 1, difficultyKey: 'easy', seed: 1 });
+  run.enemies = [createEnemy('E1', 1, 0, { strategy: 'chaser', speed: 1, patrol: [1, 2] }, '#f00', maze)];
+  const version = run.planVersion;
+  const r = movePlayer(run, 'right'); // walk into the enemy
+  assert.equal(r.event, 'captured');
+  assert.equal(run.status, 'captured');
+  assert.equal(run.capture.kind, 'player-into-enemy');
+  const snap = JSON.stringify([run.player, run.enemies, run.moves]);
+  assert.equal(movePlayer(run, 'right').moved, false);
+  assert.equal(enemyTick(run), null);
+  assert.equal(advanceTime(run, 5000).ticked, false);
+  assert.equal(applyAnalysis(run, version, { stale: true }), false, 'late async result is discarded');
+  assert.equal(run.analysis, undefined);
+  assert.equal(JSON.stringify([run.player, run.enemies, run.moves]), snap);
+});
+
+test('enemy stepping onto the player ends the game; pause freezes the clock', () => {
+  const maze = corridorMaze(6);
+  const run = createRun({ maze, start: { x: 0, y: 0 }, end: { x: 5, y: 0 }, level: 1, difficultyKey: 'hard', seed: 1 });
+  run.enemies = [createEnemy('E1', 1, 0, { strategy: 'chaser', speed: 1, patrol: [1, 2] }, '#f00', maze)]; // hears the player next to it
+  run.enemyAccum = -1; pauseRun(run);
+  assert.equal(advanceTime(run, 10000).ticked, false, 'paused: nothing advances');
+  run.status = 'playing';
+  assert.equal(enemyTick(run), 'captured');
+  assert.equal(run.capture.kind, 'enemy-into-player');
+});
+
+test('reaching the destination completes the level', () => {
+  const maze = corridorMaze(3);
+  const run = createRun({ maze, start: { x: 0, y: 0 }, end: { x: 2, y: 0 }, level: 1, difficultyKey: 'easy', seed: 1 });
+  run.enemies = [];
+  movePlayer(run, 'right');
+  assert.equal(movePlayer(run, 'right').event, 'completed');
+  assert.equal(run.status, 'completed');
+});
+
+
+// ---------------------------------------------------------------- patrol / vision
+import { stepEnemy, canSee, beamReaches } from '../src/enemies/enemyMovement.js';
+import { createEnemy } from '../src/enemies/enemyManager.js';
+import { mazeFromPassages } from './helpers.js';
+
+const bot = (maze, route, extra = {}) => createEnemy('B', route[0] % maze.width, (route[0] / maze.width) | 0,
+  { strategy: 'chaser', speed: 1, vision: 4, memory: 3, hearing: 0, patrol: route, ...extra }, '#f00', maze);
+
+test('a bot with no player in view walks its fixed patrol route back and forth, never leaving it', () => {
+  const maze = corridorMaze(12);
+  const route = [8, 9, 10, 11];
+  let b = bot(maze, route, { heading: 'right' });
+  const ctx = { distToGoal: bfsField(maze, 11) };
+  const visited = [];
+  for (let i = 0; i < 40; i++) {
+    b = stepEnemy(maze, b, 0, ctx); // player far away, out of vision
+    visited.push(b.x);
+    assert.ok(route.includes(b.x), 'stays on its route');
+    assert.equal(b.mode, 'patrol');
+  }
+  assert.deepEqual(visited.slice(0, 7), [9, 10, 11, 10, 9, 8, 9], 'ping-pongs');
+});
+
+test('vision is limited: beam length, direction and walls all matter', () => {
+  const maze = corridorMaze(12);
+  const b = bot(maze, [5, 6], { heading: 'right' });
+  assert.equal(canSee(maze, { ...b, x: 5 }, 9), true, 'player 4 cells ahead is seen');
+  assert.equal(canSee(maze, { ...b, x: 5 }, 10), false, 'player 5 cells ahead is beyond vision');
+  assert.equal(canSee(maze, { ...b, x: 5 }, 1), false, 'player behind the bot is not seen');
+  const walled = mazeFromPassages(6, 1, [[0, 0, 1, 0], [1, 0, 2, 0], [3, 0, 4, 0], [4, 0, 5, 0]]); // wall between 2 and 3
+  assert.equal(beamReaches(walled, 0, 'right', 5, 4), false, 'walls block the beam');
+});
+
+test('hearing: a player right next to a bot is noticed even from behind', () => {
+  const maze = corridorMaze(12);
+  const b = bot(maze, [5, 6], { heading: 'right', hearing: 2 });
+  assert.equal(canSee(maze, { ...b, x: 5 }, 4), true);
+  assert.equal(canSee(maze, { ...b, x: 5 }, 2), false);
+});
+
+test('patrol -> chase on sight -> search -> return -> patrol again', () => {
+  const maze = corridorMaze(30);
+  const ctx = { distToGoal: bfsField(maze, 29) };
+  const route = [10, 11, 12, 13];
+  let b = bot(maze, route, { heading: 'right', memory: 2 });
+  // player appears 3 cells ahead of the bot
+  b = stepEnemy(maze, b, 13, ctx);
+  assert.equal(b.mode, 'chase');
+  const chasingX = b.x;
+  assert.ok(chasingX > 10, 'moves toward the player');
+  // player vanishes far away: bot searches the last seen cell, then returns to patrol
+  const modes = [];
+  for (let i = 0; i < 40; i++) { b = stepEnemy(maze, b, 0, ctx); modes.push(b.mode); }
+  assert.ok(modes.includes('search'));
+  assert.ok(modes.includes('return'));
+  assert.equal(modes[modes.length - 1], 'patrol', 'resumes patrolling');
+  assert.ok(route.includes(b.x), 'back on its route');
+});
+
+test('player can outrun a bot: once out of sight and out of memory it gives up', () => {
+  const maze = corridorMaze(40);
+  const ctx = { distToGoal: bfsField(maze, 39) };
+  let b = bot(maze, [10, 11, 12], { heading: 'right', memory: 3 });
+  let player = 13;
+  b = stepEnemy(maze, b, player, ctx);
+  assert.equal(b.mode, 'chase');
+  for (let i = 0; i < 30; i++) { player = Math.min(39, player + 2); b = stepEnemy(maze, b, player, ctx); }
+  assert.notEqual(b.mode, 'chase');
+});
+
+test('guard patrols cover every start-to-goal path without extra patrols sealing the maze', () => {
+  const adjOK = (maze, a, b) => getAdjacency(maze)[a].includes(b);
+  for (let i = 0; i < 120; i++) {
+    const lv = 1 + (i % 10);
+    const d = getMazeForLevel(lv, { forceNewSeed: true });
+    const diff = Object.values(DIFFICULTIES)[i % 3];
+    const es = spawnEnemies({ maze: d.maze, player: d.start, end: d.end, difficulty: diff, level: lv, seed: 1000 + i });
+    assert.ok(es.length >= 1, 'at least one bot spawns');
+    const pIdx = cellIndex(d.maze, d.start.x, d.start.y);
+    const gIdx = cellIndex(d.maze, d.end.x, d.end.y);
+    const blocked = new Set();
+    const guardPatrolCells = new Set();
+    const optionalBlocked = new Set();
+    for (const e of es) {
+      const isCoverageGuard = e.coverageGuard;
+      assert.equal(e.patrol[0], cellIndex(d.maze, e.x, e.y));
+      if (isCoverageGuard) {
+        assert.equal(e.hearing, 0);
+        if (e.patrol.length > 1) assert.ok(adjOK(d.maze, e.patrol[0], e.patrol[1]), 'coverage guard moves along an open passage');
+      }
+      for (let k = 1; k < e.patrol.length; k++) assert.ok(adjOK(d.maze, e.patrol[k - 1], e.patrol[k]), 'route is a connected walk');
+      for (const c of e.patrol) {
+        assert.ok(c !== pIdx && c !== gIdx);
+        assert.ok(!blocked.has(c), 'routes do not overlap');
+        blocked.add(c);
+        if (isCoverageGuard) {
+          guardPatrolCells.add(c);
+        } else {
+          optionalBlocked.add(c);
+          for (const dn of ['top', 'right', 'bottom', 'left']) assert.ok(!beamReaches(d.maze, c, dn, diff.vision + 1, pIdx), 'additional patrols do not see the start');
+        }
+      }
+    }
+    assert.ok(es.some((enemy) => enemy.coverageGuard), 'a guard spawns on the all-route cut');
+    assert.equal(canReachWithout(d.maze, pIdx, gIdx, guardPatrolCells), false,
+      'every start-to-goal path crosses a guard patrol');
+    const reachableWithout = (blockedCells) => {
+      const seen = new Set([pIdx]); const stack = [pIdx];
+      while (stack.length) {
+        const c = stack.pop();
+        if (c === gIdx) return true;
+        for (const nb of getAdjacency(d.maze)[c]) {
+          if (!seen.has(nb) && !blockedCells.has(nb)) { seen.add(nb); stack.push(nb); }
+        }
+      }
+      return false;
+    };
+    assert.equal(reachableWithout(optionalBlocked), true, 'additional patrols preserve a route apart from coverage guards');
+  }
+});
+
+test('coverage guards stay away from spawn and face away from the player', () => {
+  const d = getMazeForLevel(3, { forceNewSeed: true });
+  const run = createRun({ maze: d.maze, start: d.start, end: d.end, level: 3, difficultyKey: 'hard', seed: 5000 });
+  const startIdx = cellIndex(d.maze, d.start.x, d.start.y);
+  const field = bfsField(d.maze, startIdx);
+  const guards = run.enemies.filter((enemy) => enemy.coverageGuard);
+  assert.ok(guards.length > 0);
+  assert.ok(guards.every((enemy) => field[cellIndex(d.maze, enemy.x, enemy.y)] >= 3));
+  assert.ok(guards.every((enemy) => !canSee(d.maze, enemy, startIdx)), 'no guard immediately spots the player at spawn');
+});
