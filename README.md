@@ -1,81 +1,97 @@
 # MAZE RUN — Algorithms in Action
 
-A small offline maze game built with React + Vite + Canvas that compares six
-ways of solving the same maze: **you**, and five real search algorithms —
-**Backtracking (DFS)**, **BFS**, **Dijkstra**, **A\*** and **Greedy
-Best-First** — each demonstrating a different point on the DAA taxonomy
-(uninformed vs. informed, optimal vs. not, exponential vs. polynomial
-guarantees).
+An offline maze puzzle & pathfinding explorer built with React + Vite + Canvas (and packaged for Windows with Electron) that compares six ways of solving the same maze: **you**, and five real search algorithms — **Backtracking (DFS)**, **BFS**, **Dijkstra**, **A\*** and **Greedy Best-First** — alongside real-time **Pursuit Mode** bots and enemy-aware path planning.
 
-No backend, no database, no network calls during gameplay — everything runs
-client-side, which also means the project is ready to be wrapped in Electron
-later for a `MAZE RUN.exe` build (see "Future desktop build" below).
+No backend, no database, no network calls during gameplay — everything runs client-side.
 
-## Running it
+## Running & testing
 
 ```bash
 npm install
-npm run dev       # dev server, http://localhost:5173
-npm run build      # production build → dist/
-npm run preview    # serve the production build locally
+npm run dev            # web dev server, http://localhost:5173
+npm run build          # production web build → dist/
+npm run preview        # serve the production build locally
+npm test               # run unit tests (Node test runner: tests/*.test.js)
+npm run desktop:dev    # Vite + Electron dev window with DevTools
+npm run desktop:start  # build dist/ and launch Electron
+npm run desktop:pack   # unpacked Windows desktop build (release/win-unpacked/)
+npm run desktop:dist   # Windows NSIS installer + portable .exe
 ```
 
-Requires Node.js 18+.
+Requires Node.js 20+ (Node 18+ for web-only / unit tests). See [docs/DESKTOP_BUILD.md](docs/DESKTOP_BUILD.md) for desktop packaging details.
 
 ## How to play
 
 - Move with **WASD** or the **arrow keys**.
-- Start at the green glow, reach the red glow.
+- Guide the blue probe from `(0, 0)` to the **gold destination ring** while evading patrolling rogue bots (or choose **WITHOUT BOTS** on Level Select to play solo).
 - Press **RESTART** to retry the same maze, or **QUIT** to end the attempt early.
-- Either way, your exact maze is then solved by all five algorithms, and the
-  results screen compares them against you and against each other.
-  **VIEW PATH COMPARISON** lets you flip between all six routes on the same
-  maze, with each one animated: cells explored first, then the route it
-  decided on.
-- **ALGORITHM LAB** (main menu) runs all five solvers across all 10 level
-  sizes and charts cells-explored / execution-time vs. maze size, next to
-  each algorithm's theoretical time/space complexity — the empirical half
-  of the analysis, sitting next to the theoretical half.
-- Clearing a level unlocks the next one; progress is saved in `localStorage`
-  (`mazeRunHighestLevel`, `mazeRunCompletedLevels`) and survives a refresh.
+- After completing a level, quitting, or getting captured, **VIEW PATH COMPARISON** lets you inspect your route alongside the five solvers (both ordinary shortest-path mode and live **Enemy-Aware** / reactive planning mode in `CurrentPositionComparison`).
+- **ALGORITHM LAB** (main menu) runs all five solvers across all 10 level sizes and charts cells-explored and execution-time vs. maze size next to each algorithm's theoretical complexity.
+- Clearing a level unlocks the next one; progress and difficulty (`mazeRunHighestLevel`, `mazeRunCompletedLevels`, `mazeRunDifficulty`) are saved in `localStorage`.
+
+## Pursuit mode & enemy rules
+
+- **Maze-size enemy scaling (cap 7)**: total enemies scale with maze width — **3** on Level 1 (`11×11`), **5** on Level 4 (`17×17`), and **7** on Levels 7–10 (`23×23`–`31×31`).
+- **Difficulty (`EASY` / `MEDIUM` / `HARD`)**: adjusts enemy tick interval (`700ms` / `550ms` / `400ms`), initial grace period (`2500ms` / `2000ms` / `1500ms`), movement speeds, and `chaser` / `ambusher` mix.
+- **Optimal-path placement & safe escape passage**: at the start of a run, 1 bot spawns strictly in between start and goal on the optimal path (giving the player a safe chance to evade), and the remaining initial bots spawn at random separated map locations while preserving at least one unobstructed safe passage from start to goal.
+- **3-block sight & immediate return**: patrolling bots scan a straight **3-block** beam ahead (blocked by walls). When they see the player they chase; as soon as the player leaves their sight, they return to their normal patrol position.
+- **Halfway pursuer**: once the player reaches halfway to the destination, the **last enemy** spawns at the first block `(0, 0)` and continuously chases the player across the maze so camping in one spot gets caught.
+
+See [docs/PURSUIT_MODE.md](docs/PURSUIT_MODE.md) for architecture notes on enemy prediction and the time-expanded / closed-loop planners.
 
 ## Project structure
 
 ```
 src/
-├── components/         React UI screens
+├── components/                   React UI screens
 │   ├── MainMenu.jsx
-│   ├── LevelSelect.jsx
-│   ├── MazeGame.jsx           live gameplay + canvas rendering
-│   ├── ResultsScreen.jsx      headline comparison + full 5-algorithm leaderboard
-│   ├── AlgorithmComparison.jsx  animated per-algorithm route + complexity panel
-│   └── BenchmarkScreen.jsx    empirical analysis: metrics vs. maze size, all 10 levels
-├── algorithms/          pure, framework-agnostic solvers
-│   ├── backtracking.js  real DFS with genuine backtracking
-│   ├── bfs.js            real BFS — shown side by side with Dijkstra to make their equivalence visible
-│   ├── dijkstra.js       real Dijkstra with a binary min-heap
-│   ├── astar.js          real A* (Manhattan-distance heuristic) — optimal, informed
-│   ├── greedyBestFirst.js real Greedy Best-First — informed but not optimal, the deliberate counterexample
-│   └── complexityInfo.js  time/space complexity, optimality, pseudocode per algorithm
+│   ├── LevelSelect.jsx           level grid, difficulty & bot mode toggles
+│   ├── MazeGame.jsx              live gameplay + canvas loop
+│   ├── EnemyStatusPanel.jsx      live bot proximity & alert readout
+│   ├── ResultsScreen.jsx         headline comparison + 5-algorithm leaderboard
+│   ├── GameOverScreen.jsx        capture summary + retry / comparison links
+│   ├── AlgorithmComparison.jsx   animated per-algorithm route + complexity panel
+│   ├── CurrentPositionComparison.jsx  ordinary + enemy-aware path comparison
+│   ├── PathLegend.jsx
+│   └── BenchmarkScreen.jsx       empirical analysis across all 10 levels
+├── algorithms/                   pure, framework-agnostic solvers & planners
+│   ├── backtracking.js           DFS with genuine backtracking
+│   ├── bfs.js                    BFS (shown side by side with Dijkstra)
+│   ├── dijkstra.js               Dijkstra with a binary min-heap
+│   ├── astar.js                  A* (Manhattan-distance heuristic)
+│   ├── greedyBestFirst.js        Greedy Best-First (informed, non-optimal)
+│   ├── predictivePathfinding.js  time-expanded A*/Dijkstra + survival BFS
+│   ├── closedLoopPlanner.js      reactive closed-loop search over enemy states
+│   ├── enemyAwarePlanner.js      rolling-horizon SAFE / PARTIAL / NONE planner
+│   ├── enemyAwareDijkstra.js
+│   ├── enemyAwareBacktracking.js
+│   ├── currentPositionComparison.js
+│   └── complexityInfo.js
+├── enemies/
+│   ├── difficulty.js             EASY / MEDIUM / HARD + size-based count scaling
+│   ├── enemyManager.js           optimal-path + random spawning & halfway chaser
+│   ├── enemyMovement.js          patrol, 3-block vision, chase & return AI
+│   ├── enemyPrediction.js        rolling-horizon simulation & danger maps
+│   └── collisionDetection.js     player-into-enemy, enemy-into-player, swap
 ├── levels/
-│   ├── levels.js         the 10 level definitions + orchestration
-│   ├── mazeGenerator.js  recursive-backtracking generator + loop carving
-│   └── validateMaze.js   BFS-based solvability / difficulty validation
+│   ├── levels.js                 10 level definitions + bypass-validated selection
+│   ├── mazeGenerator.js          iterative recursive-backtracking + loop carving
+│   └── validateMaze.js           BFS-based solvability / path-length validation
 ├── game/
-│   ├── gameUtils.js       shared helpers (RNG, storage, sizing, formatting, heuristic)
-│   └── mazeRenderer.js    shared canvas drawing (floor, walls, glow, routes, explored cells)
-└── styles/                per-component CSS
+│   ├── gameState.js              pure engine: createRun, movePlayer, enemyTick
+│   ├── mazeGraph.js              wall-derived adjacency + BFS distance fields
+│   ├── gameUtils.js              RNG, storage, sizing, formatting, heuristics
+│   └── mazeRenderer.js           shared canvas rendering (maze, bots, vision, paths)
+└── styles/                       per-component CSS
+desktop/                          Electron main/preload, icon generator & verify script
+tests/                            Node unit tests (enemies, collisions, pathfinding)
 ```
 
-Game logic (generation, validation, solving) is fully decoupled from
-rendering: none of the files in `algorithms/` or `levels/` touch the DOM or
-Canvas, so they're trivially unit-testable and reusable.
+Game logic (generation, validation, enemy AI, solving, and planning) is decoupled from rendering: none of the files in `algorithms/`, `enemies/`, `levels/`, or `game/` (except `mazeRenderer.js`) touch the DOM or Canvas.
 
 ## The DAA angle
 
-Every solver returns the same shape of result — `path`, `pathLength`,
-`cellsExplored`, `explorationOrder`, `peakSpace`, `executionTimeMs` — so
-they're directly comparable, and none of it is faked or hard-coded:
+Every solver returns the same shape of result — `path`, `pathLength`, `cellsExplored`, `explorationOrder`, `peakSpace`, `executionTimeMs` — so they're directly comparable, and none of it is faked or hard-coded:
 
 - **Backtracking (DFS)** — uninformed, complete, *not* optimal. `O(V + E)`
   time, `O(V)` space (the live DFS stack).
@@ -91,7 +107,7 @@ they're directly comparable, and none of it is faked or hard-coded:
   4-directional, uniform-cost grid).
 - **Greedy Best-First** — informed but cost-blind: fastest to explore, but
   *not* guaranteed optimal. It's the deliberate non-optimal counterexample
-  next to A*.
+  next to A\*.
 
 `ALGORITHM_INFO` in `complexityInfo.js` is the single source of truth for
 the theoretical claims (complexity class, optimality, pseudocode) shown in
@@ -105,22 +121,14 @@ measured data.
   (no call-stack recursion, so even the 31×31 Level 10 maze is safe), then a
   small fraction of interior walls are removed to introduce loops and
   alternate routes — this is what makes Backtracking and Dijkstra genuinely
-  diverge. Every candidate maze is BFS-validated (solvable + a minimum
-  shortest-path length) before it's handed to the player; Level 1 uses a
-  fixed seed so it behaves as a consistent tutorial.
-- **Three distinct paths, never conflated**: `playerPath` (what you actually
-  walked), `backtrackingResult.path` (the DFS solver's route) and
-  `dijkstraResult.path` (the true shortest route) are computed independently
-  and stored separately on the attempt record.
+  diverge and guarantees at least one bypass around the optimal-path guard.
+  Every candidate maze is BFS-validated (solvable + minimum shortest-path
+  length + optimal-path bypass) before reaching the player; Level 1 uses a
+  fixed seed (`20260922`) as a consistent tutorial.
+- **Distinct paths, never conflated**: `playerPath`, `backtrackingResult.path`,
+  `dijkstraResult.path`, and enemy-aware plans are computed independently
+  and stored/visualized separately.
 - **Responsive canvas**: the maze viewport is measured with `ResizeObserver`
   (not `window.innerWidth/innerHeight`), and cell size is derived from that
-  container so the HUD, maze and controls always fit the viewport with no
-  page scrolling, on any level from 11×11 to 31×31.
-
-## Future desktop build
-
-The app deliberately avoids anything that can't run inside a wrapped desktop
-window — `base: './'` in `vite.config.js`, no server-only APIs, no remote
-calls — so a later Electron wrapper can load `dist/index.html` directly and
-ship the same UI, canvas rendering, algorithms and `localStorage` progress as
-`MAZE RUN.exe`. Electron itself is intentionally not included yet.
+  container so the HUD, maze and controls fit the viewport without page
+  scrolling on any level from 11×11 to 31×31.
