@@ -1,14 +1,11 @@
 import React, { useMemo } from 'react';
 import { LEVELS } from '../levels/levels.js';
 import { getHighestUnlockedLevel, getCompletedLevels } from '../game/gameUtils.js';
-import { DIFFICULTIES } from '../enemies/difficulty.js';
 import '../styles/LevelSelect.css';
 
 export default function LevelSelect({
   onSelectLevel,
   onBack,
-  difficulty = 'medium',
-  onChangeDifficulty = () => {},
   botsEnabled = true,
   onChangeBotsEnabled = () => {}
 }) {
@@ -20,21 +17,6 @@ export default function LevelSelect({
       <div className="level-select-header">
         <h1 className="screen-title">SELECT LEVEL</h1>
         <button className="btn" onClick={onBack}>BACK</button>
-      </div>
-
-      <div className="difficulty-bar" role="radiogroup" aria-label="Difficulty">
-        <span className="difficulty-title">ENEMIES</span>
-        {Object.values(DIFFICULTIES).map((d) => (
-          <button
-            key={d.key}
-            role="radio"
-            aria-checked={difficulty === d.key}
-            className={`difficulty-btn ${difficulty === d.key ? 'is-active' : ''}`}
-            onClick={() => onChangeDifficulty(d.key)}
-          >
-            {d.label}<small>{d.enemyCount} enemies · {d.tickMs}ms</small>
-          </button>
-        ))}
       </div>
 
       <div className="bot-mode-bar" role="radiogroup" aria-label="Bot mode">

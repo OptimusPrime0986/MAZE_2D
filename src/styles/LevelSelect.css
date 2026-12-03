@@ -102,12 +102,6 @@
 .status-unlocked { color: var(--neon-blue); background: rgba(90, 169, 255, 0.1); }
 .status-completed { color: var(--start-green); background: rgba(75, 224, 138, 0.12); }
 
-.difficulty-bar {
-  width: 100%; max-width: 1120px; display: flex; align-items: stretch; gap: 8px;
-  flex: 0 0 auto;
-  margin-bottom: 10px; flex-wrap: wrap;
-}
-
 .bot-mode-bar {
   width: 100%;
   max-width: 1120px;

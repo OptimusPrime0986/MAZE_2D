@@ -1,9 +1,9 @@
 import { DIRS, canMove } from './gameUtils.js';
 import { bfsField, cellIndex } from './mazeGraph.js';
-import { createHalfwayChaser, spawnEnemies } from '../enemies/enemyManager.js';
+import { createChaser, spawnEnemies } from '../enemies/enemyManager.js';
 import { advanceEnemies } from '../enemies/enemyMovement.js';
 import { detectCollision } from '../enemies/collisionDetection.js';
-import { DIFFICULTIES, enemyCountFor } from '../enemies/difficulty.js';
+import { chaserDelayForLevel, DIFFICULTIES, enemyCountFor } from '../enemies/difficulty.js';
 
 // Framework-agnostic game engine for one attempt. MazeGame owns one `run`
 // in a ref and drives it from a single requestAnimationFrame loop, so
@@ -18,16 +18,15 @@ export function createRun({ maze, start, end, level, difficultyKey = 'medium', b
   const difficulty = DIFFICULTIES[difficultyKey] ?? DIFFICULTIES.medium;
   const player = { ...start };
   const distToGoal = bfsField(maze, cellIndex(maze, end.x, end.y));
-  const totalGoalDist = distToGoal[cellIndex(maze, start.x, start.y)];
   const totalEnemies = botsEnabled ? enemyCountFor(difficulty, maze.width, level) : 0;
   const initialCount = botsEnabled ? Math.max(1, totalEnemies - 1) : 0;
   const run = {
     maze, start: { ...start }, end: { ...end }, level, difficulty,
     ctx: { distToGoal },
-    totalGoalDist,
     totalEnemyTarget: totalEnemies,
-    pendingHalfwayChaser: botsEnabled && totalEnemies >= 2,
-    halfwayChaserSpawned: false,
+    pendingChaserSpawn: botsEnabled && totalEnemies >= 2,
+    chaserSpawned: false,
+    chaserDelayMs: chaserDelayForLevel(level),
     player, path: [{ ...player }],
     moves: 0, dirChanges: 0, lastDir: null,
     initialEnemies: null,
@@ -80,26 +79,20 @@ export function movePlayer(run, dirName) {
     return { moved: true, event: 'completed' };
   }
 
-  if (
-    run.pendingHalfwayChaser
-    && !run.halfwayChaserSpawned
-    && !(to.x === run.start.x && to.y === run.start.y)
-  ) {
-    const remaining = run.ctx.distToGoal[cellIndex(run.maze, to.x, to.y)];
-    if (remaining >= 0 && remaining <= Math.floor(run.totalGoalDist / 2)) {
-      run.halfwayChaserSpawned = true;
-      run.pendingHalfwayChaser = false;
-      const idx = run.enemies.length;
-      run.enemies.push(createHalfwayChaser({
-        maze: run.maze,
-        start: run.start,
-        difficulty: run.difficulty,
-        id: `E${idx + 1}`,
-        colorIndex: idx
-      }));
-    }
-  }
   return { moved: true, event: null };
+}
+
+function spawnChaser(run) {
+  const idx = run.enemies.length;
+  run.enemies.push(createChaser({
+    maze: run.maze,
+    start: run.start,
+    difficulty: run.difficulty,
+    id: `E${idx + 1}`,
+    colorIndex: idx
+  }));
+  run.pendingChaserSpawn = false;
+  run.chaserSpawned = true;
 }
 
 /** One enemy movement step; enemies pursue the player's CURRENT cell. */
@@ -114,10 +107,12 @@ export function enemyTick(run) {
   return hit ? capture(run, hit, before.map((e) => ({ id: e.id, x: e.x, y: e.y }))) : null;
 }
 
-/** Advances the clock by dtMs (only while playing). Returns {ticked, event}. */
+/** Advances the clock by dtMs (only while playing). */
 export function advanceTime(run, dtMs) {
-  if (!isPlaying(run)) return { ticked: false, event: null };
+  if (!isPlaying(run)) return { ticked: false, spawned: false, event: null };
   run.survivalMs += dtMs;
+  const spawned = run.pendingChaserSpawn && run.survivalMs >= run.chaserDelayMs;
+  if (spawned) spawnChaser(run);
   run.enemyAccum += dtMs;
   let ticked = false;
   let event = null;
@@ -127,7 +122,7 @@ export function advanceTime(run, dtMs) {
     ticked = true;
     event = enemyTick(run);
   }
-  return { ticked, event };
+  return { ticked, spawned, event };
 }
 
 export function pauseRun(run) { if (run.status === 'playing') run.status = 'paused'; }
@@ -148,6 +143,14 @@ export function applyAnalysis(run, versionAtStart, result, slot = 'analysis') {
 export function enemyVisualPos(run, e) {
   if (!e.moved) return { x: e.x, y: e.y };
   const p = Math.min(1, Math.max(0, run.enemyAccum) / (run.difficulty.tickMs * TRANSIT_FRACTION));
-  const k = Math.sin((p * Math.PI) / 2); // ease-out: no stop-start stutter between moves
-  return { x: e.prevX + (e.x - e.prevX) * k, y: e.prevY + (e.y - e.prevY) * k };
+  const eased = Math.sin((p * Math.PI) / 2);
+  const path = e.traversed?.length ? e.traversed : [{ x: e.x, y: e.y }];
+  const points = [{ x: e.prevX, y: e.prevY }, ...path];
+  const progress = eased * (points.length - 1);
+  const segment = Math.min(points.length - 2, Math.floor(progress));
+  const fraction = progress - segment;
+  return {
+    x: points[segment].x + (points[segment + 1].x - points[segment].x) * fraction,
+    y: points[segment].y + (points[segment + 1].y - points[segment].y) * fraction
+  };
 }

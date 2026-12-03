@@ -8,7 +8,7 @@ import { compareOrdinary, compareEnemyAware } from '../src/algorithms/currentPos
 import { createRun } from '../src/game/gameState.js';
 import { createEnemy } from '../src/enemies/enemyManager.js';
 import { bfsField, cellIndex, getAdjacency } from '../src/game/mazeGraph.js';
-import { simulateEnemies, padSeq } from '../src/enemies/enemyPrediction.js';
+import { simulateEnemies, buildMaps, padSeq } from '../src/enemies/enemyPrediction.js';
 import { ringMaze, corridorMaze } from './helpers.js';
 
 // omniscient: always knows where the player is (the original always-pursue behaviour) —
@@ -67,6 +67,23 @@ test('corridor with an enemy in the way: planner never claims a safe route', () 
   assert.ok(p.predictedEncounters > 0 || p.outcome === 'none');
   assert.ok(p.threats[0].distance === 3);
   assert.ok(p.escape, 'least-dangerous escape is reported');
+});
+
+test('enemy prediction includes every cell crossed by a fast chaser', () => {
+  const maze = corridorMaze(8);
+  const enemy = createEnemy('E1', 0, 0, {
+    strategy: 'chaser', speed: 1.5, omniscient: true, patrol: [0]
+  }, '#f00', maze);
+  const horizon = 4;
+  const seq = padSeq([7], horizon);
+  const traj = simulateEnemies({
+    maze, enemies: [enemy], playerSeq: seq, horizon,
+    ctx: { distToGoal: bfsField(maze, 7) }
+  });
+  const maps = buildMaps(maze, traj, horizon);
+  assert.deepEqual(traj.traversed[0][3], [2, 3]);
+  assert.equal(maps.bad[3][2], 1);
+  assert.equal(maps.bad[3][3], 1);
 });
 
 test('no enemies: safe plan has exactly the ordinary shortest length', () => {

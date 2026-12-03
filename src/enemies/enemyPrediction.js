@@ -22,11 +22,17 @@ export function padSeq(seq, horizon) {
 /** traj[e][t] = cell index of enemy e after t player steps (t = 0 is "now"). */
 export function simulateEnemies({ maze, enemies, playerSeq, horizon, ctx, stepsPerTick = PLAYER_STEPS_PER_TICK }) {
   const traj = enemies.map(() => new Int32Array(horizon + 1));
+  const traversed = enemies.map(() => Array.from({ length: horizon + 1 }, () => []));
+  traj.traversed = traversed;
   let cur = enemies;
   cur.forEach((e, i) => { traj[i][0] = cellIndex(maze, e.x, e.y); });
   for (let t = 1; t <= horizon; t++) {
-    if ((t - 1) % stepsPerTick === 0) cur = advanceEnemies(maze, cur, playerSeq[t], ctx);
-    cur.forEach((e, i) => { traj[i][t] = cellIndex(maze, e.x, e.y); });
+    const enemyActs = (t - 1) % stepsPerTick === 0;
+    if (enemyActs) cur = advanceEnemies(maze, cur, playerSeq[t], ctx);
+    cur.forEach((e, i) => {
+      traj[i][t] = cellIndex(maze, e.x, e.y);
+      traversed[i][t] = enemyActs && e.traversed ? e.traversed.map((cell) => cell.idx) : [];
+    });
   }
   return traj;
 }
@@ -46,12 +52,16 @@ export function buildMaps(maze, traj, horizon) {
   for (let t = 0; t <= horizon; t++) {
     const b = new Uint8Array(n);
     const h = new Uint8Array(n);
-    for (const tr of traj) {
-      b[tr[t]] = 1;
+    for (let i = 0; i < traj.length; i++) {
+      const tr = traj[i];
       if (t > 0) b[tr[t - 1]] = 1;
-      for (const [c, d] of cellsWithin(maze, tr[t], 2)) {
-        if (d === 1) h[c] = 2;
-        else if (d === 2 && h[c] < 1) h[c] = 1;
+      const positions = [tr[t], ...(traj.traversed?.[i]?.[t] || [])];
+      for (const position of positions) {
+        b[position] = 1;
+        for (const [c, d] of cellsWithin(maze, position, 2)) {
+          if (d === 1) h[c] = 2;
+          else if (d === 2 && h[c] < 1) h[c] = 1;
+        }
       }
     }
     bad[t] = b;

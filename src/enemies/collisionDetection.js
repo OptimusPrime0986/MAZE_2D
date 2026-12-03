@@ -22,6 +22,9 @@ export function detectCollision({ playerFrom, playerTo, enemiesFrom, enemiesTo }
       const kind = !enemyMoved ? 'player-into-enemy' : !playerMoved ? 'enemy-into-player' : 'enemy-into-player';
       return { kind, enemyId: eTo.id, cell: { ...playerTo } };
     }
+    if (eTo.traversed && eTo.traversed.some((cell) => same(playerTo, cell))) {
+      return { kind: 'enemy-into-player', enemyId: eTo.id, cell: { ...playerTo } };
+    }
     // player steps into the cell an enemy is leaving this same step
     if (playerMoved && same(playerTo, eFrom)) {
       return { kind: 'player-into-enemy', enemyId: eTo.id, cell: { ...playerTo } };

@@ -4,14 +4,18 @@
 probe (player) and the rogue bots. Every visualisation — explored cells, Dijkstra/Backtracking routes,
 shortest path, enemy-aware path, danger cells, predicted bot trails — lives in the path comparison
 screens (`CurrentPositionComparison`), each behind its own toggle. Enemy count grows with the level
-(max 5), see `enemyCountFor` in `src/enemies/difficulty.js`.
+(max 7), see `enemyCountFor` in `src/enemies/difficulty.js`.
 
 ## Bot behaviour
-Each bot has a **fixed patrol route** (a connected walk it follows back and forth) and a **limited view**:
-a straight beam of `vision` cells (EASY 4 / MEDIUM 5 / HARD 6) along the way it faces, blocked by walls, plus
-hearing of 2 cells of path distance. States: `patrol → chase` (player seen) `→ search` (go to the last seen
+Each normal bot has a **fixed patrol route** (a connected walk it follows back and forth) and a **limited view**:
+a straight beam of 3 cells along the way it faces, blocked by walls. Spawned normal bots have no hearing and
+return immediately when they lose sight. States: `patrol → chase` (player seen) `→ search` (go to the last seen
 cell for `memory` moves) `→ return` (walk back to the route) `→ patrol`. Chasers aim at the player; ambushers
 aim a few cells ahead of the player's route to the goal.
+
+The final chaser spawns at the maze start after 15 seconds on Levels 1–3, 30 seconds on Levels 4–6, 40 seconds
+on Levels 7–9, and 45 seconds on Level 10, regardless of player progress. It is omniscient, relentlessly pursues
+the player, and moves at 1.5× the speed of its matching difficulty bot. The game HUD displays its countdown above the maze.
 
 **Fairness guarantees (enforced at spawn, tested):** patrol cells never include the start or destination, no
 patrol cell can see the start along a straight corridor, and all patrol cells together never cut the player off

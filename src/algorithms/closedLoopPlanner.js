@@ -43,7 +43,9 @@ export function closedLoopSearch({ maze, startIdx, endIdx, enemies, ctx, horizon
       if (np !== node.p && enemyCells.includes(np)) continue;          // stepping into an enemy
       const moveTick = node.t % stepsPerTick === 0;                     // enemies act after the player's step
       const nes = moveTick ? advanceEnemies(maze, node.es, np, ctx) : node.es;
-      if (nes.some((e) => cellIndex(maze, e.x, e.y) === np)) continue;  // enemy steps onto the player
+      if (nes.some((e) =>
+        cellIndex(maze, e.x, e.y) === np || (e.traversed && e.traversed.some((cell) => cell.idx === np))
+      )) continue;  // enemy steps onto or through the player
       let cost = 1 + (np === node.p ? 0.01 : 0);
       for (const e of nes) { // safety margin: arriving next to an enemy is discouraged
         const ec = cellIndex(maze, e.x, e.y);

@@ -129,10 +129,19 @@ export function planEnemyAware({ maze, player, end, enemies, ordinaryPath, ctx, 
     threats,
     escape,
     // predicted enemy trajectories consistent with the displayed plan
-    enemyTrails: chosen.traj.map((tr, i) => ({
-      id: enemies[i].id, color: enemies[i].color,
-      cells: compress(Array.from(tr.slice(0, Math.min(H, 8) + 1))).map((c) => idxToCell(maze, c))
-    })),
+    enemyTrails: chosen.traj.map((tr, i) => {
+      const cells = [tr[0]];
+      for (let t = 1; t <= Math.min(H, 8); t++) {
+        for (const c of chosen.traj.traversed?.[i]?.[t] || []) {
+          if (cells[cells.length - 1] !== c) cells.push(c);
+        }
+        if (cells[cells.length - 1] !== tr[t]) cells.push(tr[t]);
+      }
+      return {
+        id: enemies[i].id, color: enemies[i].color,
+        cells: compress(cells).map((c) => idxToCell(maze, c))
+      };
+    }),
     computeMs: performance.now() - t0
   };
 }

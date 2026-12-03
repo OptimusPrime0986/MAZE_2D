@@ -220,9 +220,10 @@ export default function MazeGame({ level, difficulty = 'medium', botsEnabled = t
       lastT = t;
 
       if (run && !finishedRef.current) {
-        const { ticked, event } = advanceTime(run, dt);
+        const { ticked, spawned, event } = advanceTime(run, dt);
         if (event === 'captured') finalizeRef.current('captured');
         else if (ticked) dirtyRef.current = true;
+        if (spawned) dirtyRef.current = true;
         if (dirtyRef.current && run.status === 'playing') {
           dirtyRef.current = false;
           refreshInfo();
@@ -271,6 +272,14 @@ export default function MazeGame({ level, difficulty = 'medium', botsEnabled = t
           <button className="btn btn-danger hud-btn" onClick={() => finalize('quit')} disabled={finalizing}>QUIT</button>
         </div>
       </div>
+
+      {botsEnabled && (
+        <div className={`chaser-timer${run.chaserSpawned ? ' chaser-active' : ''}`} role="status" aria-live="polite">
+          {run.chaserSpawned
+            ? 'CHASER ACTIVE · 1.5× SPEED'
+            : `CHASER ARRIVES IN ${Math.max(0, Math.ceil((run.chaserDelayMs - elapsedDisplay) / 1000))}s`}
+        </div>
+      )}
 
       <div className="maze-main">
         <div className="maze-viewport" ref={viewportRef}>

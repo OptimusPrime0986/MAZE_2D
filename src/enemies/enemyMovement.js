@@ -126,8 +126,7 @@ function nextSentinelHeading(maze, enemy) {
 /** One bot tick (pure — returns a new object). */
 export function stepEnemy(maze, enemy, playerIdx, ctx) {
   const eIdx = cellIndex(maze, enemy.x, enemy.y);
-  const acc = enemy.acc + enemy.speed;
-  const mayMove = acc >= 1 - 1e-9;
+  let acc = enemy.acc + enemy.speed;
 
   // Perception runs every tick, so a bot reacts the moment it notices you.
   const sees = canSee(maze, enemy, playerIdx);
@@ -146,31 +145,44 @@ export function stepEnemy(maze, enemy, playerIdx, ctx) {
   else if (mode === 'search') targetIdx = lastSeen;
   else if (mode === 'return') targetIdx = route[pi];
 
-  if (mayMove) {
+  const traversed = [];
+  let segmentStart = next;
+  while (acc >= 1 - 1e-9) {
+    let candidate = next;
     if (mode === 'patrol') {
       if (route.length > 1) {
         let ni = pi + pdir;
         if (ni < 0 || ni >= route.length) { pdir = -pdir; ni = pi + pdir; }
         pi = ni;
-        next = route[ni];
+        candidate = route[ni];
       } else {
         heading = nextSentinelHeading(maze, enemy); // lone sentinel scans around
+        acc %= 1;
+        break;
       }
     } else {
-      next = stepToward(maze, eIdx, targetIdx);
+      candidate = stepToward(maze, next, targetIdx);
     }
+    if (candidate === next) {
+      acc %= 1;
+      break;
+    }
+    acc -= 1;
+    segmentStart = next;
+    next = candidate;
+    traversed.push({ idx: next, x: cellX(maze, next), y: cellY(maze, next) });
   }
-  const moved = next !== eIdx;
-  if (moved) heading = directionBetween(maze, eIdx, next);
+  const moved = traversed.length > 0;
+  if (moved) heading = directionBetween(maze, segmentStart, next);
 
   return {
     ...enemy,
     prevX: enemy.x, prevY: enemy.y,
     x: cellX(maze, next), y: cellY(maze, next),
-    acc: mayMove ? acc - 1 : acc,
+    acc,
     targetX: cellX(maze, targetIdx), targetY: cellY(maze, targetIdx),
     heading, mode, alert, lastSeen, pi, pdir,
-    moved,
+    moved, traversed,
     state: mode === 'patrol' ? 'patrolling' : mode === 'chase' ? 'chasing' : mode === 'search' ? 'searching' : 'returning'
   };
 }

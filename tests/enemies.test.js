@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS, getMazeForLevel } from '../src/levels/levels.js';
-import { DIFFICULTIES } from '../src/enemies/difficulty.js';
-import { spawnEnemies } from '../src/enemies/enemyManager.js';
+import { chaserDelayForLevel, DIFFICULTIES } from '../src/enemies/difficulty.js';
+import { createChaser, spawnEnemies } from '../src/enemies/enemyManager.js';
 import { advanceEnemies } from '../src/enemies/enemyMovement.js';
 import { detectCollision } from '../src/enemies/collisionDetection.js';
 import { bfsField, cellIndex, getAdjacency, pathFromField } from '../src/game/mazeGraph.js';
@@ -102,65 +102,51 @@ test('enemy count grows with maze size up to 7 (Lv1: 3, Lv4: 5, Lv7+: 7)', async
   }
 });
 
-test('last enemy spawns at the first block when player is halfway and kills a stationary player', () => {
+test('last chaser spawns at the level timer and catches the player', () => {
   const maze = corridorMaze(10);
   const run = createRun({ maze, start: { x: 0, y: 0 }, end: { x: 9, y: 0 }, level: 1, difficultyKey: 'medium', seed: 1 });
-  run.enemies = []; // isolate the halfway chaser
-  assert.equal(run.halfwayChaserSpawned, false);
-
-  // Move 4 steps (remaining 5 > floor(9/2) = 4): not halfway yet
-  for (let i = 0; i < 4; i++) movePlayer(run, 'right');
-  assert.equal(run.enemies.length, 0);
-  assert.equal(run.halfwayChaserSpawned, false);
-
-  // 5th step reaches x=5 (remaining 4 <= 4): halfway chaser spawns at (0, 0)
+  run.enemies = [];
+  run.enemyAccum = -1_000_000;
   movePlayer(run, 'right');
-  assert.equal(run.halfwayChaserSpawned, true);
+  assert.equal(advanceTime(run, 14999).spawned, false);
+  assert.equal(run.enemies.length, 0);
+  assert.equal(advanceTime(run, 1).spawned, true);
   assert.equal(run.enemies.length, 1);
   assert.equal(run.enemies[0].x, 0);
   assert.equal(run.enemies[0].y, 0);
   assert.equal(run.enemies[0].mode, 'chase');
+  assert.equal(run.enemies[0].speed, DIFFICULTIES.medium.templates[0].speed * 1.5);
 
-  // Player stays in the same spot -> chaser catches and captures the player
-  let ticks = 0;
-  while (run.status === 'playing' && ticks < 30) {
-    enemyTick(run);
-    ticks++;
-  }
+  enemyTick(run);
   assert.equal(run.status, 'captured');
   assert.equal(run.capture.enemyId, run.enemies[0].id);
 });
 
-test('run spawns total-1 initially and reaches full size-scaled count (Lv1: 3, Lv4: 5, Lv7: 7) at halfway', () => {
+test('chaser timer scales by level and restores the full enemy count', () => {
   const cases = [
-    { level: 1, expectedTotal: 3 },
-    { level: 4, expectedTotal: 5 },
-    { level: 7, expectedTotal: 7 }
+    { level: 1, expectedTotal: 3, delayMs: 15_000 },
+    { level: 4, expectedTotal: 5, delayMs: 30_000 },
+    { level: 7, expectedTotal: 7, delayMs: 40_000 },
+    { level: 10, expectedTotal: 7, delayMs: 45_000 }
   ];
-  for (const { level, expectedTotal } of cases) {
+  assert.deepEqual(
+    LEVELS.map(({ level }) => chaserDelayForLevel(level)),
+    [15_000, 15_000, 15_000, 30_000, 30_000, 30_000, 40_000, 40_000, 40_000, 45_000]
+  );
+  for (const { level, expectedTotal, delayMs } of cases) {
     const d = getMazeForLevel(level, { forceNewSeed: true });
     const run = createRun({ maze: d.maze, start: d.start, end: d.end, level, difficultyKey: 'medium', seed: level * 13 });
     assert.equal(run.enemies.length, expectedTotal - 1, `level ${level} starts with ${expectedTotal - 1} enemies`);
-
-    const shortest = pathFromField(d.maze, run.ctx.distToGoal, cellIndex(d.maze, d.start.x, d.start.y));
-    const halfwayIdx = Math.ceil((shortest.length - 1) / 2);
-    // Freeze initial bots so we safely test walking halfway
-    run.enemies = run.enemies.map((e) => ({ ...e, speed: 0, patrol: [cellIndex(d.maze, e.x, e.y)] }));
-    for (let step = 1; step <= halfwayIdx; step++) {
-      const prev = shortest[step - 1];
-      const next = shortest[step];
-      const dx = (next % d.maze.width) - (prev % d.maze.width);
-      const dy = ((next / d.maze.width) | 0) - ((prev / d.maze.width) | 0);
-      const dir = dx === 1 ? 'right' : dx === -1 ? 'left' : dy === 1 ? 'bottom' : 'top';
-      // Ensure no initial bot sits directly on the shortest step in this isolated count check
-      run.enemies = run.enemies.filter((e) => cellIndex(d.maze, e.x, e.y) !== next);
-      movePlayer(run, dir);
-    }
-    assert.equal(run.halfwayChaserSpawned, true, `level ${level} spawns last enemy at halfway`);
+    run.enemyAccum = -1_000_000;
+    assert.equal(advanceTime(run, delayMs - 1).spawned, false);
+    assert.equal(advanceTime(run, 1).spawned, true);
+    assert.equal(run.chaserSpawned, true);
+    assert.equal(run.enemies.length, expectedTotal);
     const lastEnemy = run.enemies[run.enemies.length - 1];
     assert.equal(lastEnemy.x, d.start.x);
     assert.equal(lastEnemy.y, d.start.y);
     assert.equal(lastEnemy.omniscient, true);
+    assert.equal(lastEnemy.mode, 'chase');
     assert.equal(run.totalEnemyTarget, expectedTotal);
   }
 });
@@ -198,14 +184,17 @@ test('enemies only ever move through open passages, over long chases (largest le
   }
 });
 
-test('chaser closes in on a stationary player by exactly one cell per move', () => {
+test('chaser moves at 1.5 times its template speed', () => {
   const maze = corridorMaze(10);
-  const run = createRun({ maze, start: { x: 0, y: 0 }, end: { x: 9, y: 0 }, level: 1, difficultyKey: 'easy', seed: 1 });
-  let e = [createEnemy('E1', 8, 0, { strategy: 'chaser', speed: 1, omniscient: true }, '#f00', maze)];
-  for (let k = 7; k >= 1; k--) {
-    e = advanceEnemies(maze, e, 0, run.ctx);
-    assert.equal(e[0].x, k);
-  }
+  const difficulty = DIFFICULTIES.hard;
+  const run = createRun({ maze, start: { x: 0, y: 0 }, end: { x: 9, y: 0 }, level: 1, difficultyKey: 'hard', seed: 1 });
+  let e = [createChaser({ maze, start: { x: 0, y: 0 }, difficulty, id: 'E1', colorIndex: 0 })];
+  assert.equal(e[0].speed, difficulty.templates[0].speed * 1.5);
+  e = advanceEnemies(maze, e, 9, run.ctx);
+  assert.equal(e[0].x, 1);
+  e = advanceEnemies(maze, e, 9, run.ctx);
+  assert.equal(e[0].x, 3);
+  assert.equal(e[0].traversed.length, 2, 'the faster tick includes both crossed cells');
 });
 
 test('collision detection: enemy-into-player, player-into-enemy, swap, none', () => {
@@ -213,6 +202,12 @@ test('collision detection: enemy-into-player, player-into-enemy, swap, none', ()
   assert.equal(detectCollision({ playerFrom: { x: 1, y: 0 }, playerTo: { x: 1, y: 0 }, enemiesFrom: [E(2, 0)], enemiesTo: [E(1, 0)] }).kind, 'enemy-into-player');
   assert.equal(detectCollision({ playerFrom: { x: 0, y: 0 }, playerTo: { x: 1, y: 0 }, enemiesFrom: [E(1, 0)], enemiesTo: [E(1, 0)] }).kind, 'player-into-enemy');
   assert.equal(detectCollision({ playerFrom: { x: 1, y: 0 }, playerTo: { x: 2, y: 0 }, enemiesFrom: [E(2, 0)], enemiesTo: [E(1, 0)] }).kind, 'swap');
+  assert.equal(detectCollision({
+    playerFrom: { x: 2, y: 0 },
+    playerTo: { x: 2, y: 0 },
+    enemiesFrom: [E(1, 0)],
+    enemiesTo: [{ ...E(3, 0), traversed: [{ x: 2, y: 0 }, { x: 3, y: 0 }] }]
+  }).kind, 'enemy-into-player');
   assert.equal(detectCollision({ playerFrom: { x: 0, y: 0 }, playerTo: { x: 1, y: 0 }, enemiesFrom: [E(5, 0)], enemiesTo: [E(4, 0)] }), null);
 });
 

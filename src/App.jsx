@@ -6,7 +6,7 @@ import ResultsScreen from './components/ResultsScreen.jsx';
 import AlgorithmComparison from './components/AlgorithmComparison.jsx';
 import BenchmarkScreen from './components/BenchmarkScreen.jsx';
 import GameOverScreen from './components/GameOverScreen.jsx';
-import { getDifficulty, saveDifficulty } from './enemies/difficulty.js';
+import { getDifficulty } from './enemies/difficulty.js';
 import { getHighestUnlockedLevel } from './game/gameUtils.js';
 import { TOTAL_LEVELS } from './levels/levels.js';
 import './App.css';
@@ -17,13 +17,8 @@ export default function App() {
   const [activeLevel, setActiveLevel] = useState(1);
   const [lastAttempt, setLastAttempt] = useState(null); // full attempt record
   const [cameFromResults, setCameFromResults] = useState(false);
-  const [difficulty, setDifficulty] = useState(getDifficulty);
+  const [difficulty] = useState(getDifficulty);
   const [botsEnabled, setBotsEnabled] = useState(true);
-
-  const handleDifficulty = useCallback((key) => {
-    setDifficulty(key);
-    saveDifficulty(key);
-  }, []);
 
   const goToMenu = useCallback(() => setScreen('menu'), []);
   const goToLevelSelect = useCallback(() => setScreen('levelSelect'), []);
@@ -80,8 +75,6 @@ export default function App() {
         <LevelSelect
           onSelectLevel={handleSelectLevel}
           onBack={goToMenu}
-          difficulty={difficulty}
-          onChangeDifficulty={handleDifficulty}
           botsEnabled={botsEnabled}
           onChangeBotsEnabled={setBotsEnabled}
         />
@@ -135,7 +128,7 @@ function HowToPlay({ onBack }) {
           <li>Move with <strong>W A S D</strong> or the <strong>Arrow Keys</strong>.</li>
           <li>Find your own way through the maze to the <span className="tag tag-gold">gold circle</span>. No route is shown while you play.</li>
           <li><strong>Bots patrol a fixed route.</strong> Every route from the start to the goal crosses a bot patrol lane, so watch their movement and time your crossing. Each bot notices you inside its <strong>vision cone</strong> (the faint beam straight ahead, limited range) or if you are right next to it. Once it spots you it chases — break its line of sight and get away, and it gives up and walks back to its patrol. Touch a bot and it is GAME OVER.</li>
-          <li>Choose WITH BOTS or WITHOUT BOTS on the level screen. When bots are enabled, every level has at least one bot patrolling open maze passages. Pick EASY / MEDIUM / HARD: harder bots see further, remember longer and move faster.</li>
+          <li>Choose WITH BOTS or WITHOUT BOTS on the level screen. When bots are enabled, every level has at least one bot patrolling open maze passages.</li>
           <li>After every attempt, open the path comparison to see every route and search layer: shortest path, enemy-aware path, danger cells, bot patrol routes and how Dijkstra and Backtracking explored the maze.</li>
           <li>Every attempt is timed and every move is counted.</li>
           <li>Finish or press <strong>QUIT</strong> — either way, your exact maze is solved by five real algorithms: <strong>Backtracking</strong>, <strong>BFS</strong>, <strong>Dijkstra</strong>, <strong>A*</strong> and <strong>Greedy Best-First</strong>.</li>

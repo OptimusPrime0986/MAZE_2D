@@ -1,6 +1,6 @@
 import { mulberry32, randomSeed } from '../game/gameUtils.js';
 import { bfsField, cellIndex, cellX, cellY, directionBetween, getAdjacency, pathFromField } from '../game/mazeGraph.js';
-import { ENEMY_COLORS, enemyCountFor } from './difficulty.js';
+import { CHASER_SPEED_MULTIPLIER, ENEMY_COLORS, enemyCountFor } from './difficulty.js';
 import { beamReaches, rayLength } from './enemyMovement.js';
 
 const DIR_NAMES = ['top', 'right', 'bottom', 'left'];
@@ -60,11 +60,10 @@ function connectedWithout(adj, startIdx, goalIdx, blocked) {
 }
 
 /**
- * Creates the final pursuer that spawns at the start block once the player
- * reaches halfway to the goal and relentlessly chases the player so stalling
- * in one place gets caught.
+ * Creates the timed final pursuer at the start block. It relentlessly chases
+ * the player so stalling in one place gets caught.
  */
-export function createHalfwayChaser({ maze, start, difficulty, id, colorIndex }) {
+export function createChaser({ maze, start, difficulty, id, colorIndex }) {
   const startIdx = cellIndex(maze, start.x, start.y);
   const idx = colorIndex ?? 0;
   const template = difficulty.templates[idx % difficulty.templates.length];
@@ -75,7 +74,7 @@ export function createHalfwayChaser({ maze, start, difficulty, id, colorIndex })
     {
       ...template,
       strategy: 'chaser',
-      speed: template.speed ?? 1,
+      speed: (template.speed ?? 1) * CHASER_SPEED_MULTIPLIER,
       vision: difficulty.vision ?? 3,
       memory: 0,
       hearing: 0,
