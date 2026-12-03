@@ -1,5 +1,11 @@
 # MAZE RUN — Algorithms in Action
 
+---
+
+LIVE DEMO : https://maze-run.vercel.app/
+
+---
+
 An offline maze puzzle & pathfinding explorer built with React + Vite + Canvas (and packaged for Windows with Electron) that compares six ways of solving the same maze: **you**, and five real search algorithms — **Backtracking (DFS)**, **BFS**, **Dijkstra**, **A\*** and **Greedy Best-First** — alongside real-time **Pursuit Mode** bots and enemy-aware path planning.
 
 No backend, no database, no network calls during gameplay — everything runs client-side.
