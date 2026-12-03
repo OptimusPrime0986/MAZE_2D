@@ -6,10 +6,9 @@ export const MAX_ENEMIES = 7;
 export const CHASER_SPEED_MULTIPLIER = 1.5;
 
 export function chaserDelayForLevel(level) {
-  if (level <= 3) return 15_000;
-  if (level <= 6) return 30_000;
-  if (level <= 9) return 40_000;
-  return 45_000;
+  if (level <= 3) return 5_000;
+  if (level <= 6) return 10_000;
+  return 15_000;
 }
 
 // vision = beam length (cells) straight ahead; memory = moves a bot keeps

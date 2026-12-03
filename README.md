@@ -2,7 +2,7 @@
 
 ---
 
-LIVE DEMO : https://maze-run.vercel.app/
+LIVE DEMO : https://maze-2-d.vercel.app
 
 ---
 
@@ -41,7 +41,7 @@ Requires Node.js 20+ (Node 18+ for web-only / unit tests). See [docs/DESKTOP_BUI
 - **Difficulty (`EASY` / `MEDIUM` / `HARD`)**: adjusts enemy tick interval (`700ms` / `550ms` / `400ms`), initial grace period (`2500ms` / `2000ms` / `1500ms`), movement speeds, and `chaser` / `ambusher` mix.
 - **Optimal-path placement & safe escape passage**: at the start of a run, 1 bot spawns strictly in between start and goal on the optimal path (giving the player a safe chance to evade), and the remaining initial bots spawn at random separated map locations while preserving at least one unobstructed safe passage from start to goal.
 - **3-block sight & immediate return**: patrolling bots scan a straight **3-block** beam ahead (blocked by walls). When they see the player they chase; as soon as the player leaves their sight, they return to their normal patrol position.
-- **Timed pursuer**: a fast chaser spawns at the first block after **15 seconds on Levels 1–3, 30 seconds on Levels 4–6, 40 seconds on Levels 7–9, and 45 seconds on Level 10**. It pursues the player continuously at **1.5× the speed** of its matching normal bot.
+- **Timed pursuer**: a fast chaser spawns at the first block after **5 seconds on Levels 1–3, 10 seconds on Levels 4–6, and 15 seconds on Levels 7–10**. It pursues the player continuously at **1.5× the speed** of its matching normal bot.
 
 See [docs/PURSUIT_MODE.md](docs/PURSUIT_MODE.md) for architecture notes on enemy prediction and the time-expanded / closed-loop planners.
 

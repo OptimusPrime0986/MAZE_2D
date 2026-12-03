@@ -13,8 +13,8 @@ return immediately when they lose sight. States: `patrol → chase` (player seen
 cell for `memory` moves) `→ return` (walk back to the route) `→ patrol`. Chasers aim at the player; ambushers
 aim a few cells ahead of the player's route to the goal.
 
-The final chaser spawns at the maze start after 15 seconds on Levels 1–3, 30 seconds on Levels 4–6, 40 seconds
-on Levels 7–9, and 45 seconds on Level 10, regardless of player progress. It is omniscient, relentlessly pursues
+The final chaser spawns at the maze start after 5 seconds on Levels 1–3, 10 seconds on Levels 4–6, and 15 seconds
+on Levels 7–10, regardless of player progress. It is omniscient, relentlessly pursues
 the player, and moves at 1.5× the speed of its matching difficulty bot. The game HUD displays its countdown above the maze.
 
 **Fairness guarantees (enforced at spawn, tested):** patrol cells never include the start or destination, no

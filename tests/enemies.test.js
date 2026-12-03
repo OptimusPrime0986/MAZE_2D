@@ -108,7 +108,7 @@ test('last chaser spawns at the level timer and catches the player', () => {
   run.enemies = [];
   run.enemyAccum = -1_000_000;
   movePlayer(run, 'right');
-  assert.equal(advanceTime(run, 14999).spawned, false);
+  assert.equal(advanceTime(run, 4999).spawned, false);
   assert.equal(run.enemies.length, 0);
   assert.equal(advanceTime(run, 1).spawned, true);
   assert.equal(run.enemies.length, 1);
@@ -124,14 +124,14 @@ test('last chaser spawns at the level timer and catches the player', () => {
 
 test('chaser timer scales by level and restores the full enemy count', () => {
   const cases = [
-    { level: 1, expectedTotal: 3, delayMs: 15_000 },
-    { level: 4, expectedTotal: 5, delayMs: 30_000 },
-    { level: 7, expectedTotal: 7, delayMs: 40_000 },
-    { level: 10, expectedTotal: 7, delayMs: 45_000 }
+    { level: 1, expectedTotal: 3, delayMs: 5_000 },
+    { level: 4, expectedTotal: 5, delayMs: 10_000 },
+    { level: 7, expectedTotal: 7, delayMs: 15_000 },
+    { level: 10, expectedTotal: 7, delayMs: 15_000 }
   ];
   assert.deepEqual(
     LEVELS.map(({ level }) => chaserDelayForLevel(level)),
-    [15_000, 15_000, 15_000, 30_000, 30_000, 30_000, 40_000, 40_000, 40_000, 45_000]
+    [5_000, 5_000, 5_000, 10_000, 10_000, 10_000, 15_000, 15_000, 15_000, 15_000]
   );
   for (const { level, expectedTotal, delayMs } of cases) {
     const d = getMazeForLevel(level, { forceNewSeed: true });
