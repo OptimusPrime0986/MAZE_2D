@@ -16,7 +16,7 @@ export function chaserDelayForLevel(level) {
 // enemyCount = enemies on the first level; scales with maze size up to MAX_ENEMIES (7).
 export const DIFFICULTIES = {
   easy: {
-    key: 'easy', label: 'EASY', enemyCount: 3, levelStep: 3, tickMs: 700, graceMs: 2500, vision: 3, memory: 0,
+    key: 'easy', label: 'EASY', enemyCount: 3, levelStep: 3, tickMs: 700, graceMs: 500, vision: 3, memory: 0,
     templates: [
       { strategy: 'chaser', speed: 0.8 },
       { strategy: 'chaser', speed: 0.8 },
@@ -28,7 +28,7 @@ export const DIFFICULTIES = {
     ]
   },
   medium: {
-    key: 'medium', label: 'MEDIUM', enemyCount: 3, levelStep: 3, tickMs: 550, graceMs: 2000, vision: 3, memory: 0,
+    key: 'medium', label: 'MEDIUM', enemyCount: 3, levelStep: 3, tickMs: 550, graceMs: 250, vision: 3, memory: 0,
     templates: [
       { strategy: 'chaser', speed: 1 },
       { strategy: 'ambusher', speed: 0.85, lookahead: 3 },
@@ -40,7 +40,7 @@ export const DIFFICULTIES = {
     ]
   },
   hard: {
-    key: 'hard', label: 'HARD', enemyCount: 3, levelStep: 3, tickMs: 400, graceMs: 1500, vision: 3, memory: 0,
+    key: 'hard', label: 'HARD', enemyCount: 3, levelStep: 3, tickMs: 400, graceMs: 0, vision: 3, memory: 0,
     templates: [
       { strategy: 'chaser', speed: 1 },
       { strategy: 'ambusher', speed: 1, lookahead: 4 },
